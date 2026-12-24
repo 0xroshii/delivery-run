@@ -12,8 +12,11 @@ try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && typeof o === 'ob
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); canSave = true; } catch (e) { canSave = false; } }
 // Common beginner trouble spots start heavier; a miss makes a word come up more, a clean answer less.
 const START = { 'n:2': 4, 'i:coke': 3, 'd:4': 4, 'd:6': 4, 'd:10': 4, 'd:25': 5, 'd:50': 4, 'd:75': 4, 'd:100': 5, 't:谢谢你！': 5 };
-const weight = tag => S.miss[tag] || START[tag] || 2;
+const localWeight = tag => S.miss[tag] || START[tag] || 2;
+let more = () => 0; // extra weight for words missed in the other games
+const share = (tags, ok) => tags.forEach(t => { const w = tagWord(t); if (w) Shared.note('delivery-run', { hz: w.hz, py: w.py, en: w.en }, ok); });
 function pick(list, tag, not = []) {
+  const weight = t => localWeight(t) + more((tagWord(t) || {}).hz);
   let from = list.filter(x => !not.includes(x)); if (!from.length) from = list;
   let r = Math.random() * from.reduce((s, x) => s + weight(tag(x)), 0); for (const x of from) if ((r -= weight(tag(x))) < 0) return x; return from[from.length - 1];
 }
@@ -124,19 +127,21 @@ function home() {
   ${fresh ? '' : `<details class="card"><summary>My progress</summary>${stats().map(t => `<p>${t}</p>`).join('')}<button data-act="copy">Copy my progress</button><div id="copied"></div></details>`}`;
   on('go', b => begin(+b.dataset.l)); on('ph', b => say(PHRASES[b.dataset.i].hz)); on('copy', copy); scrollTo(0, 0);
 }
-function begin(level) { R = { level, steps: plan(level), n: 0, tips: 0, max: 0, missed: [] }; open_(); }
+function begin(level) { more = Shared.boost('delivery-run'); R = { level, steps: plan(level), n: 0, tips: 0, max: 0, missed: [] }; open_(); }
 function open_() { Object.assign(R, { step: R.steps[R.n], tries: 0, hint: false, done: false, part: 0, bag: {}, out: [], busy: false, msg: '' }); say(R.step.line.hz); draw(); scrollTo(0, 0); }
 function settle() {
   const s = R.step, clean = !R.tries && !R.hint; R.pay = cost(); R.tips += R.pay; R.max += 3; R.done = true;
   const k = S.kinds[s.type] || (S.kinds[s.type] = [0, 0]); k[1]++; if (clean) k[0]++; else R.missed.push(s.line);
-  s.tags.forEach(t => { S.miss[t] = Math.max(1, Math.min(9, weight(t) + (clean ? -1 : R.tries ? 2 : 1))); }); save();
+  if (clean) share(s.tags, true);
+  s.tags.forEach(t => { S.miss[t] = Math.max(1, Math.min(9, localWeight(t) + (clean ? -1 : R.tries ? 2 : 1))); }); save();
 }
-function wrong(msg) { R.tries++; R.msg = msg; say(R.step.line.hz, .6); draw(); live(`Not quite. ${R.step.line.py} ${R.step.line.en}`); }
+// lost: only the parts of the line that went wrong. The first try is the one that counts.
+function wrong(msg, lost) { if (!R.tries) share(lost, false); R.tries++; R.msg = msg; say(R.step.line.hz, .6); draw(); live(`Not quite. ${R.step.line.py} ${R.step.line.en}`); }
 function next() { R.n++; if (R.n < R.steps.length) open_(); else finish(); }
 function leave() { hush(); R = null; home(); }
 function turn(w) {
   if (R.busy || R.done) return; const s = R.step;
-  if (w !== s.ways[R.part]) { if (R.part) { R.part = 0; wrong('Wrong turn, so you’re back at the first crossing.'); } else wrong('Not that way.'); return; }
+  if (w !== s.ways[R.part]) { const lost = [s.tags[R.part]]; if (R.part) { R.part = 0; wrong('Wrong turn, so you’re back at the first crossing.', lost); } else wrong('Not that way.', lost); return; }
   R.busy = true; const last = R.part === s.ways.length - 1, run = R; let then = () => { R.part++; R.busy = false; draw(); };
   if (last) { settle(); R.last = s.line; then = next; }
   document.getElementById('view').classList.add(w); $app.querySelectorAll('.turns button').forEach(b => b.disabled = true);
@@ -164,15 +169,16 @@ function draw() {
   on('empty', () => { R.bag = {}; draw(); });
   on('pack', () => {
     if (!ITEMS.some(i => R.bag[i.id])) { say(l.hz); R.msg = ''; live('The bag is empty'); return; }
-    if (ITEMS.every(i => (R.bag[i.id] || 0) === (s.want[i.id] || 0))) good(); else wrong('Not quite. Check the bag against the order.');
+    if (ITEMS.every(i => (R.bag[i.id] || 0) === (s.want[i.id] || 0))) good();
+    else wrong('Not quite. Check the bag against the order.', ITEMS.flatMap(i => { const got = R.bag[i.id] || 0, want = s.want[i.id] || 0; return got === want ? [] : !got ? ['i:' + i.id] : want ? ['n:' + want] : s.tags.includes('i:' + i.id) ? ['x:no'] : []; }));
   });
   on('turn', b => turn(b.dataset.w));
-  on('door', b => { const n = +b.dataset.n; if (n === s.n) good(); else { R.out.push(n); wrong(`That’s ${n}: ${number(n).py}.`); } });
-  on('talk', b => { const o = s.opts[b.dataset.i]; if (o === s.right) { good(); say(o.hz); } else { R.out.push(+b.dataset.i); wrong(`You said “${o.en}”`); } });
+  on('door', b => { const n = +b.dataset.n; if (n === s.n) good(); else { R.out.push(n); wrong(`That’s ${n}: ${number(n).py}.`, s.tags); } });
+  on('talk', b => { const o = s.opts[b.dataset.i]; if (o === s.right) { good(); say(o.hz); } else { R.out.push(+b.dataset.i); wrong(`You said “${o.en}”`, s.tags); } });
 }
 function good() { settle(); draw(); live(`Right. ${R.step.line.py} ${R.step.line.en}`); const n = $app.querySelector('[data-act=next]'); if (n) n.scrollIntoView({ block: 'nearest' }); }
 function finish() {
-  const { level, tips, max, missed } = R, was = S.best[level] || 0; hush(); R = null; S.shifts++; S.best[level] = Math.max(was, tips); save();
+  const { level, tips, max, missed } = R, was = S.best[level] || 0; hush(); R = null; S.shifts++; S.best[level] = Math.max(was, tips); save(); Shared.done('delivery-run');
   const lines = missed.filter((l, i) => missed.findIndex(m => m.hz === l.hz) === i);
   $app.innerHTML = `<h1>¥${tips} in tips</h1><p>${SHIFTS[level][0]} shift done. The most you could earn was ¥${max}.${tips > was && was ? ' That’s your best yet.' : ''}</p><button class="main" data-act="again">Work another ${SHIFTS[level][0].toLowerCase()}</button><button data-act="home">Finish</button>
   ${lines.length ? `<section class="card"><h2>Hear these again</h2>${lines.map((l, i) => `<button class="phrase" data-act="line" data-i="${i}"><span>${l.py}</span><span>${l.en}</span></button>`).join('')}</section>` : '<p class="note">You understood everything first time, without reading it.</p>'}

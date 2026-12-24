@@ -112,7 +112,61 @@ const TALK = [
 ];
 const HELP = [L('请再说一遍。', 'Qǐng zài shuō yí biàn.', 'Please say that again.'), L('请慢一点儿。', 'Qǐng màn yìdiǎnr.', 'A little slower, please.')];
 const PHRASES = [DIR.left, DIR.right, DIR.ahead, L('去医院', 'qù yīyuàn', 'go to the hospital'), L('我家是八号', 'wǒ jiā shì bā hào', 'my home is number 8'), ...HELP];
-if (typeof module !== 'undefined') module.exports = { ITEMS, amount, DIR, PLACES, number, TALK, PHRASES };
+// The one word worth practising when a door question goes wrong. Others share the whole question.
+const KEY_WORD = {
+  '谢谢你！': L('不客气', 'bú kèqi', 'you’re welcome'), '对不起！': L('没关系', 'méi guānxi', 'it’s OK'), '再见！': L('再见', 'zàijiàn', 'goodbye'),
+  '多少钱？': L('多少', 'duōshao', 'how much'), '现在几点？': L('现在', 'xiànzài', 'now'), '今天很热！': L('今天', 'jīntiān', 'today'), '明天你来吗？': L('明天', 'míngtiān', 'tomorrow'),
+  '你喜欢猫吗？': L('喜欢', 'xǐhuan', 'like'), '你喜欢喝什么？': L('喜欢', 'xǐhuan', 'like'), '你住在哪儿？': L('哪儿', 'nǎr', 'where')
+};
+const NO = L('不要', 'bú yào', 'don’t want'), ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+// Turns a tag such as "i:coke" or "d:14" into the word that the other games know.
+function tagWord(tag) {
+  const i = tag.indexOf(':'), k = tag.slice(0, i), v = tag.slice(i + 1);
+  if (k === 'i') return ITEMS.find(x => x.id === v); if (k === 'p') return PLACES.find(x => x.id === v); if (k === 'w') return DIR[v]; if (k === 'x') return NO;
+  if (k === 'n' || k === 'd') { const w = k === 'n' && v === '2' ? { hz: '两', py: 'liǎng' } : number(+v); return L(w.hz, w.py, ONES[v] || v); }
+  const s = (TALK.find(t => t.id === v) || {}).say; return s && (KEY_WORD[v] || L(s.hz.replace(/[！？]/g, ''), s.py.replace(/[!?]/g, ''), s.en));
+}
+if (typeof module !== 'undefined') module.exports = { ITEMS, amount, DIR, PLACES, number, TALK, PHRASES, KEY_WORD, tagWord };
+</script>
+<script>// One list of missed words, shared by the Mandarin games that are served from the same site.
+// Every game carries an identical copy of this file. The original is in the daily-mandarin repo.
+const Shared = (() => {
+  const KEY = 'mandarin-shared.v1', NAMES = { 'say-it-first': 'Say It First', 'tone-trainer': 'Tone Trainer', 'delivery-run': 'Delivery Run' };
+  const day = (d = new Date()) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+  function read() {
+    const out = { words: Object.create(null), days: {} };
+    try {
+      const o = JSON.parse(localStorage.getItem(KEY)) || {};
+      for (const [hz, w] of Object.entries(o.words || {})) if (w && w.n > 0 && typeof w.py === 'string' && typeof w.en === 'string' && NAMES[w.from]) out.words[hz] = { n: Math.min(9, w.n), py: w.py, en: w.en, from: w.from, at: +w.at || 0, seen: w.seen && typeof w.seen === 'object' ? w.seen : {} };
+      for (const [d, list] of Object.entries(o.days || {})) if (Array.isArray(list)) out.days[d] = list.filter(g => NAMES[g]);
+    } catch (e) {}
+    return out;
+  }
+  function write(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); return true; } catch (e) { return false; } }
+  // ok: true = right, false = missed, null = seen but not judged. Right answers in any game clear a word.
+  function note(game, word, ok) {
+    const o = read(), now = Date.now(); let w = o.words[word.hz];
+    if (!w) { if (ok !== false) return; w = o.words[word.hz] = { n: 0, seen: {} }; }
+    if (ok === false) Object.assign(w, { n: Math.min(9, w.n + 2), py: word.py, en: word.en, from: game, at: now });
+    else if (ok) w.n--;
+    w.seen[game] = now;
+    if (w.n < 1) delete o.words[word.hz];
+    write(o);
+  }
+  // Extra weight for words last missed in a different game. Takes one snapshot, so call it once per round.
+  function boost(game) { const { words } = read(); return hz => { const w = words[hz]; return w && w.from !== game ? Math.min(6, w.n) : 0; }; }
+  // Words missed in another game since this one last asked them, at most once a day. Returns that game's name.
+  function wanted(game) {
+    const { words } = read(), today = day();
+    return hz => { const w = words[hz], seen = w && +w.seen[game] || 0; return w && w.from !== game && w.at > seen && (!seen || day(new Date(seen)) < today) ? NAMES[w.from] : ''; };
+  }
+  function done(game) {
+    const o = read(), list = o.days[day()] || (o.days[day()] = []); if (!list.includes(game)) list.push(game); write(o);
+    try { if (parent !== window) parent.postMessage({ mandarinDone: game }, '*'); } catch (e) {}
+  }
+  return { KEY, NAMES, day, read, write, note, boost, wanted, done };
+})();
+if (typeof module !== 'undefined') module.exports = Shared;
 </script>
 <script>{
 const $app = document.getElementById('app'), KEY = 'delivery-run.v1', live = t => { document.getElementById('live').textContent = t; };
@@ -128,8 +182,11 @@ try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && typeof o === 'ob
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); canSave = true; } catch (e) { canSave = false; } }
 // Common beginner trouble spots start heavier; a miss makes a word come up more, a clean answer less.
 const START = { 'n:2': 4, 'i:coke': 3, 'd:4': 4, 'd:6': 4, 'd:10': 4, 'd:25': 5, 'd:50': 4, 'd:75': 4, 'd:100': 5, 't:谢谢你！': 5 };
-const weight = tag => S.miss[tag] || START[tag] || 2;
+const localWeight = tag => S.miss[tag] || START[tag] || 2;
+let more = () => 0; // extra weight for words missed in the other games
+const share = (tags, ok) => tags.forEach(t => { const w = tagWord(t); if (w) Shared.note('delivery-run', { hz: w.hz, py: w.py, en: w.en }, ok); });
 function pick(list, tag, not = []) {
+  const weight = t => localWeight(t) + more((tagWord(t) || {}).hz);
   let from = list.filter(x => !not.includes(x)); if (!from.length) from = list;
   let r = Math.random() * from.reduce((s, x) => s + weight(tag(x)), 0); for (const x of from) if ((r -= weight(tag(x))) < 0) return x; return from[from.length - 1];
 }
@@ -240,19 +297,21 @@ function home() {
   ${fresh ? '' : `<details class="card"><summary>My progress</summary>${stats().map(t => `<p>${t}</p>`).join('')}<button data-act="copy">Copy my progress</button><div id="copied"></div></details>`}`;
   on('go', b => begin(+b.dataset.l)); on('ph', b => say(PHRASES[b.dataset.i].hz)); on('copy', copy); scrollTo(0, 0);
 }
-function begin(level) { R = { level, steps: plan(level), n: 0, tips: 0, max: 0, missed: [] }; open_(); }
+function begin(level) { more = Shared.boost('delivery-run'); R = { level, steps: plan(level), n: 0, tips: 0, max: 0, missed: [] }; open_(); }
 function open_() { Object.assign(R, { step: R.steps[R.n], tries: 0, hint: false, done: false, part: 0, bag: {}, out: [], busy: false, msg: '' }); say(R.step.line.hz); draw(); scrollTo(0, 0); }
 function settle() {
   const s = R.step, clean = !R.tries && !R.hint; R.pay = cost(); R.tips += R.pay; R.max += 3; R.done = true;
   const k = S.kinds[s.type] || (S.kinds[s.type] = [0, 0]); k[1]++; if (clean) k[0]++; else R.missed.push(s.line);
-  s.tags.forEach(t => { S.miss[t] = Math.max(1, Math.min(9, weight(t) + (clean ? -1 : R.tries ? 2 : 1))); }); save();
+  if (clean) share(s.tags, true);
+  s.tags.forEach(t => { S.miss[t] = Math.max(1, Math.min(9, localWeight(t) + (clean ? -1 : R.tries ? 2 : 1))); }); save();
 }
-function wrong(msg) { R.tries++; R.msg = msg; say(R.step.line.hz, .6); draw(); live(`Not quite. ${R.step.line.py} ${R.step.line.en}`); }
+// lost: only the parts of the line that went wrong. The first try is the one that counts.
+function wrong(msg, lost) { if (!R.tries) share(lost, false); R.tries++; R.msg = msg; say(R.step.line.hz, .6); draw(); live(`Not quite. ${R.step.line.py} ${R.step.line.en}`); }
 function next() { R.n++; if (R.n < R.steps.length) open_(); else finish(); }
 function leave() { hush(); R = null; home(); }
 function turn(w) {
   if (R.busy || R.done) return; const s = R.step;
-  if (w !== s.ways[R.part]) { if (R.part) { R.part = 0; wrong('Wrong turn, so you’re back at the first crossing.'); } else wrong('Not that way.'); return; }
+  if (w !== s.ways[R.part]) { const lost = [s.tags[R.part]]; if (R.part) { R.part = 0; wrong('Wrong turn, so you’re back at the first crossing.', lost); } else wrong('Not that way.', lost); return; }
   R.busy = true; const last = R.part === s.ways.length - 1, run = R; let then = () => { R.part++; R.busy = false; draw(); };
   if (last) { settle(); R.last = s.line; then = next; }
   document.getElementById('view').classList.add(w); $app.querySelectorAll('.turns button').forEach(b => b.disabled = true);
@@ -280,15 +339,16 @@ function draw() {
   on('empty', () => { R.bag = {}; draw(); });
   on('pack', () => {
     if (!ITEMS.some(i => R.bag[i.id])) { say(l.hz); R.msg = ''; live('The bag is empty'); return; }
-    if (ITEMS.every(i => (R.bag[i.id] || 0) === (s.want[i.id] || 0))) good(); else wrong('Not quite. Check the bag against the order.');
+    if (ITEMS.every(i => (R.bag[i.id] || 0) === (s.want[i.id] || 0))) good();
+    else wrong('Not quite. Check the bag against the order.', ITEMS.flatMap(i => { const got = R.bag[i.id] || 0, want = s.want[i.id] || 0; return got === want ? [] : !got ? ['i:' + i.id] : want ? ['n:' + want] : s.tags.includes('i:' + i.id) ? ['x:no'] : []; }));
   });
   on('turn', b => turn(b.dataset.w));
-  on('door', b => { const n = +b.dataset.n; if (n === s.n) good(); else { R.out.push(n); wrong(`That’s ${n}: ${number(n).py}.`); } });
-  on('talk', b => { const o = s.opts[b.dataset.i]; if (o === s.right) { good(); say(o.hz); } else { R.out.push(+b.dataset.i); wrong(`You said “${o.en}”`); } });
+  on('door', b => { const n = +b.dataset.n; if (n === s.n) good(); else { R.out.push(n); wrong(`That’s ${n}: ${number(n).py}.`, s.tags); } });
+  on('talk', b => { const o = s.opts[b.dataset.i]; if (o === s.right) { good(); say(o.hz); } else { R.out.push(+b.dataset.i); wrong(`You said “${o.en}”`, s.tags); } });
 }
 function good() { settle(); draw(); live(`Right. ${R.step.line.py} ${R.step.line.en}`); const n = $app.querySelector('[data-act=next]'); if (n) n.scrollIntoView({ block: 'nearest' }); }
 function finish() {
-  const { level, tips, max, missed } = R, was = S.best[level] || 0; hush(); R = null; S.shifts++; S.best[level] = Math.max(was, tips); save();
+  const { level, tips, max, missed } = R, was = S.best[level] || 0; hush(); R = null; S.shifts++; S.best[level] = Math.max(was, tips); save(); Shared.done('delivery-run');
   const lines = missed.filter((l, i) => missed.findIndex(m => m.hz === l.hz) === i);
   $app.innerHTML = `<h1>¥${tips} in tips</h1><p>${SHIFTS[level][0]} shift done. The most you could earn was ¥${max}.${tips > was && was ? ' That’s your best yet.' : ''}</p><button class="main" data-act="again">Work another ${SHIFTS[level][0].toLowerCase()}</button><button data-act="home">Finish</button>
   ${lines.length ? `<section class="card"><h2>Hear these again</h2>${lines.map((l, i) => `<button class="phrase" data-act="line" data-i="${i}"><span>${l.py}</span><span>${l.en}</span></button>`).join('')}</section>` : '<p class="note">You understood everything first time, without reading it.</p>'}

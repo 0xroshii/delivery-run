@@ -59,4 +59,18 @@ const TALK = [
 ];
 const HELP = [L('请再说一遍。', 'Qǐng zài shuō yí biàn.', 'Please say that again.'), L('请慢一点儿。', 'Qǐng màn yìdiǎnr.', 'A little slower, please.')];
 const PHRASES = [DIR.left, DIR.right, DIR.ahead, L('去医院', 'qù yīyuàn', 'go to the hospital'), L('我家是八号', 'wǒ jiā shì bā hào', 'my home is number 8'), ...HELP];
-if (typeof module !== 'undefined') module.exports = { ITEMS, amount, DIR, PLACES, number, TALK, PHRASES };
+// The one word worth practising when a door question goes wrong. Others share the whole question.
+const KEY_WORD = {
+  '谢谢你！': L('不客气', 'bú kèqi', 'you’re welcome'), '对不起！': L('没关系', 'méi guānxi', 'it’s OK'), '再见！': L('再见', 'zàijiàn', 'goodbye'),
+  '多少钱？': L('多少', 'duōshao', 'how much'), '现在几点？': L('现在', 'xiànzài', 'now'), '今天很热！': L('今天', 'jīntiān', 'today'), '明天你来吗？': L('明天', 'míngtiān', 'tomorrow'),
+  '你喜欢猫吗？': L('喜欢', 'xǐhuan', 'like'), '你喜欢喝什么？': L('喜欢', 'xǐhuan', 'like'), '你住在哪儿？': L('哪儿', 'nǎr', 'where')
+};
+const NO = L('不要', 'bú yào', 'don’t want'), ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+// Turns a tag such as "i:coke" or "d:14" into the word that the other games know.
+function tagWord(tag) {
+  const i = tag.indexOf(':'), k = tag.slice(0, i), v = tag.slice(i + 1);
+  if (k === 'i') return ITEMS.find(x => x.id === v); if (k === 'p') return PLACES.find(x => x.id === v); if (k === 'w') return DIR[v]; if (k === 'x') return NO;
+  if (k === 'n' || k === 'd') { const w = k === 'n' && v === '2' ? { hz: '两', py: 'liǎng' } : number(+v); return L(w.hz, w.py, ONES[v] || v); }
+  const s = (TALK.find(t => t.id === v) || {}).say; return s && (KEY_WORD[v] || L(s.hz.replace(/[！？]/g, ''), s.py.replace(/[!?]/g, ''), s.en));
+}
+if (typeof module !== 'undefined') module.exports = { ITEMS, amount, DIR, PLACES, number, TALK, PHRASES, KEY_WORD, tagWord };
