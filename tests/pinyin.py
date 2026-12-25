@@ -2,7 +2,8 @@
 import json,re,subprocess
 from pypinyin import lazy_pinyin,Style
 js="""const c=require('./content.js'),o=[];const add=l=>o.push([l.hz,l.py]);c.ITEMS.forEach(i=>{for(let n=1;n<5;n++)add(c.amount(i,n))});c.PLACES.forEach(add);c.PHRASES.forEach(add);
-for(let n=1;n<200;n++)add(c.number(n));c.TALK.forEach(t=>[t.say,t.right,...t.wrong].forEach(add));console.log(JSON.stringify(o))"""
+for(let n=1;n<200;n++)add(c.number(n));c.TALK.forEach(t=>[t.say,t.right,...t.wrong].forEach(add));
+c.allLines().filter(l=>!/^请给我|^我不要/.test(l.hz)).forEach(add);c.ITEMS.forEach(i=>{add(c.ORDER.one(c.amount(i,2)));add(c.ORDER.not(i,c.amount(c.ITEMS[0],1)))});console.log(JSON.stringify(o))"""
 rows=json.loads(subprocess.check_output(['node','-e',js]));clean=lambda s:re.sub(r"[^\w]",'',s).lower();seen=0;diff={}
 for hz,py in rows:
     seen+=1;g=clean(''.join(lazy_pinyin(re.sub(r'[^\u4e00-\u9fff]','',hz),style=Style.TONE)))

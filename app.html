@@ -24,7 +24,7 @@ button:disabled{cursor:default}button.no{opacity:.45;text-decoration:line-throug
 .shift{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:11px 14px}.shift small{display:block;font-weight:500;color:var(--soft);font-size:15px}.shift>span:last-child{flex:none;font-size:15px}
 .help button{font-size:15px;line-height:1.15;padding:5px 4px}.help small{display:block;font-weight:500;color:var(--soft);font-size:13px}
 .soft{color:var(--soft)}.good{color:var(--good)}.bad{color:var(--bad)}
-.py{font-size:23px;font-weight:800;line-height:1.2}.hz{font-weight:500;font-size:17px;color:var(--soft);white-space:nowrap}
+.py{font-size:23px;font-weight:800;line-height:1.2}.hz{font-weight:500;font-size:17px;color:var(--soft);display:inline-block}
 .shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .add{min-height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;width:100%}.add em{font-style:normal;font-size:38px;line-height:1.1}
 .add b{position:absolute;top:5px;right:7px;background:var(--go);color:#fff;border-radius:99px;min-width:27px;line-height:27px;text-align:center;font-size:17px}
@@ -33,6 +33,7 @@ button:disabled{cursor:default}button.no{opacity:.45;text-decoration:line-throug
 .view.left g.street{transform:translateX(65%) rotate(-3deg);opacity:.15}.view.right g.street{transform:translateX(-65%) rotate(3deg);opacity:.15}.view.ahead g.street{transform:scale(2.3);opacity:.15}
 .turns button{min-height:74px;font-size:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.1}.turns svg{width:36px;height:32px}
 .doors{display:grid;grid-template-columns:1fr 1fr;gap:8px}.doors button{padding:6px;background:#e8f3da}.doors svg{display:block;width:100%;max-height:118px}
+.cash{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cash button{min-height:64px;font-size:26px;font-weight:800}.cash .yes{border-color:var(--good);background:#cdeac9}
 .says{text-align:left;font-size:19px;min-height:54px;padding:6px 14px}.says small{display:block;font-size:15px;font-weight:500;color:var(--soft)}.says.yes{border-color:var(--good);background:#e6f4e6}
 .note{background:var(--paper);border-left:6px solid var(--go);border-radius:10px;padding:8px 12px;font-size:16px}
 summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;justify-content:space-between}summary::-webkit-details-marker{display:none}summary::after{content:'+';font-size:24px}details[open] summary::after{content:'−'}details{display:block}
@@ -45,6 +46,8 @@ textarea{width:100%;font:15px/1.4 ui-monospace,Menlo,monospace}
 <body>
 <main id="app"></main>
 <div id="live" aria-live="polite" style="position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+<script>/*CLIPS*/</script>
+<script>/*PLAYER*/</script>
 <script>/*CONTENT*/</script>
 <script>/*SHARED*/</script>
 <script>/*MAIN*/</script>
